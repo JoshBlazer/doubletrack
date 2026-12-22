@@ -19,7 +19,8 @@ development:
 test:
 <% if ENV["SHOP_DATABASE_URL"] %>
   # PostgreSQL variant (Doubletrack M10): BUNDLE_WITH=postgresql SHOP_DATABASE_URL=postgresql://user:pass@host:port/shop_test
-  adapter: postgresql
+  # MySQL variant (ADR 0041): BUNDLE_WITH=mysql SHOP_DATABASE_URL=mysql2://... or trilogy://...
+  adapter: <%= ENV["SHOP_DATABASE_URL"][/\A\w+/] %>
   url: <%= ENV["SHOP_DATABASE_URL"] %>
 <% else %>
   <<: *default

@@ -84,6 +84,40 @@ jobs:
       - name: PostgreSQL integration specs
         run: bundle exec rspec spec/integration/postgresql_spec.rb
 
+  integration-mysql:
+    # Exit check for ADR 0041: shop on MySQL, through each of Rails' two client gems. Each
+    # twin gets its own database, repaired from a template database before every session.
+    name: integration shop on MySQL ${{ matrix.mysql }} (${{ matrix.adapter }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mysql: ["8.0", "8.4"]
+        adapter: [mysql2, trilogy]
+    services:
+      mysql:
+        image: mysql:${{ matrix.mysql }}
+        env:
+          MYSQL_ROOT_PASSWORD: doubletrack
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pdoubletrack"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      BUNDLE_WITH: mysql
+      # trilogy signs in to MySQL 8 over TLS; the image's certificate is self-signed.
+      SHOP_DATABASE_URL: ${{ matrix.adapter }}://root:doubletrack@127.0.0.1:3306/shop_test${{ matrix.adapter == 'trilogy' && '?ssl_mode=required' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - name: Install fixture bundles (with shop's MySQL gems)
+        run: make fixtures
+      - name: MySQL integration specs
+        run: bundle exec rspec spec/integration/mysql_spec.rb
+
   integration-rubies:
     # M11 exit check (ADR 0038): control A on Ruby 3.4, candidate B on Ruby 3.3, both
     # installed side by side in the tool cache.

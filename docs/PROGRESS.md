@@ -520,3 +520,19 @@ CI run 42110238868 (9/9).
 
 **What's next** (maintainer's steps): publish 0.1.0 (`docs/RELEASING.md`). Open engineering
 items: PostgreSQL restore speed (prepare copies ahead), SARIF (L4), bisect (L1).
+
+---
+
+## 2026-12-22: MySQL apps
+
+* MySQL 8.0+ through `mysql2` and `trilogy` (ADR 0041, `docs/design/mysql.md`): private
+  databases, per-table restores, MySQL string syntax, inlined values named by column.
+  `PostgresSnapshot` became `ServerSnapshot`, shared by both servers. Shop has an optional
+  MySQL variant, and its `orders.user_id` is now `bigint` (MySQL refuses a foreign key
+  between an `int` and a `bigint` column).
+
+**Proven** locally, on MySQL 8.4 with both gems: `spec/integration/mysql_spec.rb` 6 examples,
+0 failures; the planted apps, copied and pointed at MySQL by hand, give the same 13 finding
+ids as on SQLite and none on the clean app. The new CI job hasn't run yet.
+
+**Open**: MariaDB, stored routines, several databases.

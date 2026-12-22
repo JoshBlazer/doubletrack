@@ -25,7 +25,7 @@ RSpec.describe "doubletrack on shop with PostgreSQL", :integration do
   end
 
   before(:all) do
-    skip "set SHOP_DATABASE_URL (and BUNDLE_WITH=postgresql) to run the PostgreSQL checks" if ENV["SHOP_DATABASE_URL"].to_s.empty?
+    skip "set SHOP_DATABASE_URL (and BUNDLE_WITH=postgresql) to run the PostgreSQL checks" unless ENV["SHOP_DATABASE_URL"].to_s.start_with?("postgres")
 
     @tmp = Dir.mktmpdir("doubletrack-m10-")
     @stdout, @stderr, @status = cli(root, "run", shop, "--out", File.join(@tmp, "runs"), "--seed", "42",

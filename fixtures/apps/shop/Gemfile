@@ -21,6 +21,12 @@ gem "sqlite3", ">= 2.1"
 group :postgresql, optional: true do
   gem "pg", "~> 1.6"
 end
+
+# MySQL variant of shop (ADR 0041), the same way: BUNDLE_WITH=mysql.
+group :mysql, optional: true do
+  gem "mysql2", "~> 0.5.7"
+  gem "trilogy", "~> 2.9"
+end
 gem "puma", ">= 5.0"
 gem "tzinfo-data", platforms: %i[ windows jruby ]
 

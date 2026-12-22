@@ -82,12 +82,24 @@ RSpec.describe Doubletrack::Doctor do
     write("Gemfile.lock", lock("8.0.5.1", "    pg (1.7.0)\n"))
     expect(checks["database"]).to include("status" => "ok")
     expect(checks["database"]["detail"]).to include("PostgreSQL")
-    write("config/database.yml", "test:\n  adapter: mysql2\n  database: app_test\n")
+    write("config/database.yml", "test:\n  adapter: sqlserver\n  database: app_test\n")
     expect(checks["database"]).to include("status" => "fail")
-    expect(checks["database"]["detail"]).to include("mysql2")
+    expect(checks["database"]["detail"]).to include("sqlserver")
     write("config/database.yml", "test:\n  primary:\n    adapter: sqlite3\n    database: db/test.sqlite3\n")
     FileUtils.rm(File.join(@app, "db/schema.rb"))
     expect(checks["database"]["detail"]).to include("db/schema.rb")
+  end
+
+  it "accepts MySQL with the adapter's own gem (ADR 0041), and fails it without" do
+    {"mysql2" => "0.5.7", "trilogy" => "2.13.3"}.each do |adapter, version|
+      write("Gemfile.lock", lock("8.0.5.1"))
+      write("config/database.yml", "test:\n  adapter: #{adapter}\n  database: app_test\n")
+      expect(checks["database"]).to include("status" => "fail")
+      expect(checks["database"]["detail"]).to include("#{adapter} gem")
+      write("Gemfile.lock", lock("8.0.5.1", "    #{adapter} (#{version})\n"))
+      expect(checks["database"]).to include("status" => "ok")
+      expect(checks["database"]["detail"]).to include("MySQL")
+    end
   end
 
   it "warns about HTTP clients that bypass Net::HTTP, a missing sessions directory and another Ruby" do

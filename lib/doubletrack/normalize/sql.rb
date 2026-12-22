@@ -16,21 +16,35 @@ module Doubletrack
         | (?<space>\s+)
         | (?<other>.)
       /mx
+      # MySQL: backslash escapes in strings, and "..." is a string (docs/design/mysql.md).
+      MYSQL_TOKEN = /
+        (?<string>[xX]'\h*'|'(?:[^'\\]|''|\\.)*'|"(?:[^"\\]|""|\\.)*")
+        | (?<quoted>`(?:[^`]|``)*`)
+        | (?<placeholder>\?)
+        | (?<word>[A-Za-z_][A-Za-z0-9_$.]*)
+        | (?<number>-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)
+        | (?<space>\s+)
+        | (?<other>.)
+      /mx
+      MYSQL_ESCAPES = {"0" => "\0", "n" => "\n", "r" => "\r", "t" => "\t", "b" => "\b", "Z" => "\x1A"}.freeze
+      INSERTED_ROW = /\A(?:INSERT|REPLACE)\b[^(]*\((?<columns>[^()]*)\) VALUES \((?<values>\?(?:, ?\?)*)\)(?! ?,)/i
+      NAMED_LITERAL = /(?:(?<column>[\w.]+) ?= ?)?\?/
       KEYWORD_LITERALS = {"NULL" => nil, "TRUE" => true, "FALSE" => false}.freeze
 
       module_function
 
       # @param sql [String]
+      # @param mysql [Boolean] read strings the way MySQL does
       # @return [Hash] {"sql" => String, "literals" => Array}
-      def call(sql)
+      def call(sql, mysql: false)
         out = +""
         literals = []
         previous = nil
-        sql.to_s.scan(TOKEN) do
+        sql.to_s.scan(mysql ? MYSQL_TOKEN : TOKEN) do
           m = Regexp.last_match
           piece =
             if m[:string]
-              literals << m[:string][1..-2].gsub("''", "'")
+              literals << (mysql ? mysql_string(m[:string]) : m[:string][1..-2].gsub("''", "'"))
               "?"
             elsif m[:quoted]
               m[:quoted][1..-2]
@@ -63,6 +77,41 @@ module Doubletrack
           previous = out
         end
         {"sql" => out.strip, "literals" => literals}
+      end
+
+      def mysql_string(text)
+        return text if text.match?(/\Ax/i) # binary: x'6869'
+
+        quote = text[0]
+        text[1..-2].gsub(/#{quote}{2}|\\(.)/m) { ($1) ? MYSQL_ESCAPES.fetch($1, $1) : quote }
+      end
+
+      # Moves the literals whose column is plain from canonical text under that column's
+      # name, for a database whose adapter sends no binds. A literal without a column, or
+      # whose column already has one, stays.
+      # @param sql [String] canonical text, every literal a `?`
+      # @return [Array(Hash, Array)] [column => literal, the other literals in order]
+      def name_literals(sql, literals)
+        columns = literal_columns(sql)
+        return [{}, literals] unless columns.size == literals.size
+
+        named = {}
+        rest = columns.zip(literals).filter_map do |column, value|
+          next [value] if column.nil? || named.key?(column)
+
+          named[column] = value
+          nil
+        end
+        [named, rest.flatten(1)]
+      end
+
+      # @return [Array<String, nil>] the column of each `?`, in order
+      def literal_columns(sql)
+        inserted = sql.match(INSERTED_ROW)
+        row = inserted ? inserted[:columns].split(",").map(&:strip) : []
+        row = [] if inserted && row.size != inserted[:values].count("?")
+        rest = (inserted && row.any?) ? inserted.post_match : sql
+        row + rest.scan(NAMED_LITERAL).map { |(column)| column&.split(".")&.last }
       end
 
       def number(text)

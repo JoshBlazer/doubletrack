@@ -14,7 +14,10 @@ module Doubletrack
     # docs/design/replay.md.
     class Recorder
       SQL_WRITE = /\A\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i
-      SQL_TABLE = /\A\s*(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+[`"\[]?([\w.]+)/i
+      # OR ... is SQLite's; LOW_PRIORITY, IGNORE and the like, and `DELETE t FROM t JOIN`, MySQL's.
+      SQL_MODIFIERS = /(?:\s+(?:OR\s+\w+|LOW_PRIORITY|HIGH_PRIORITY|DELAYED|QUICK|IGNORE))*/i
+      SQL_TABLE = /\A\s*(?:(?:INSERT|REPLACE)#{SQL_MODIFIERS}\s+INTO|UPDATE#{SQL_MODIFIERS}|DELETE#{SQL_MODIFIERS}(?:\s+[`\w.*]+)?\s+FROM)\s+[`"\[]?([\w.]+)/i
+      MYSQL_ADAPTER_NAMES = %w[Mysql2 Trilogy].freeze
       SQL_IGNORED_NAMES = ["SCHEMA"].freeze
       JOB_FIELDS = %w[job_class queue_name priority arguments scheduled_at].freeze
       CHANNELS = %w[sql_writes jobs mail cache http].freeze
@@ -204,13 +207,19 @@ module Doubletrack
         statement = sql[SQL_WRITE, 1]
         return nil unless statement
 
-        {
+        entry = {
           "statement" => statement.upcase,
           "table" => sql[SQL_TABLE, 1],
           "name" => payload[:name],
           "sql" => sql,
           "binds" => binds(payload[:binds])
         }
+        entry["dialect"] = "mysql" if mysql?(payload[:connection])
+        entry
+      end
+
+      def mysql?(connection)
+        connection.respond_to?(:adapter_name) && MYSQL_ADAPTER_NAMES.include?(connection.adapter_name)
       end
 
       def binds(list)
