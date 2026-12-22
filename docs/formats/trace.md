@@ -99,6 +99,7 @@ ISO 8601 UTC with microseconds.
 |---|---|
 | `exception` | `null`, or `{"class", "message", "backtrace"}` (first 10 frames) when the app raised an exception it didn't rescue. Then `response` is `null`. |
 | `sql_writes[].binds` | Column name → value as sent to the database. Binary values are `{"binary_sha256": ...}`. Statements with inline literals have `{}`. |
+| `sql_writes[].dialect` | `"mysql"` on MySQL, absent otherwise. Tells normalization how to read the statement's strings and to name its inlined values (docs/design/mysql.md); dropped by it. |
 | `jobs[].event` | `enqueue`, `enqueue_at`, or `enqueue_all` (one entry per job). |
 | `cache[].op` | `write`, `delete`, `increment`, `decrement`. Multi-key events are expanded to one entry per key. `value` only on writes; values that can't be represented as JSON become their `inspect` string. |
 | `http[].response` | The response the interceptor returned: the stub's, or the synthetic block `{"status": 503, "headers": {"x-doubletrack": ["blocked"]}, "body": ""}`. |

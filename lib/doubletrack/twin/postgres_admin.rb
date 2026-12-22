@@ -11,6 +11,9 @@ module Doubletrack
         @params = params
       end
 
+      # @return [Hash] what to change in the app's Active Record configuration to reach `name`
+      def connection_to(name) = {database: name, url: Database.url(@params, name)}
+
       def ensure_database!(name)
         with_connection do |c|
           check_version!(c)

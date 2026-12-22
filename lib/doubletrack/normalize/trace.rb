@@ -104,11 +104,15 @@ module Doubletrack
       def sql_write(write, ignored_columns)
         return write unless write.is_a?(Hash)
 
-        out = write.except("name")
+        out = write.except("name", "dialect")
         if out.key?("sql") && !out.key?("sql_literals")
-          canonical = Sql.call(out["sql"])
+          mysql = write["dialect"] == "mysql"
+          canonical = Sql.call(out["sql"], mysql: mysql)
           out["sql"] = canonical["sql"]
           out["sql_literals"] = canonical["literals"]
+          if mysql && out["binds"].is_a?(Hash) && out["binds"].empty?
+            out["binds"], out["sql_literals"] = Sql.name_literals(canonical["sql"], canonical["literals"])
+          end
         end
         out["binds"] = out["binds"].except(*ignored_columns) if out["binds"].is_a?(Hash)
         out

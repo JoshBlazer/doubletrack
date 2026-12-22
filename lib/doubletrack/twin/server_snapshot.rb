@@ -4,25 +4,27 @@ require "digest"
 require "fileutils"
 require "json"
 require_relative "database"
-require_relative "postgres_admin"
 
 module Doubletrack
   module Twin
-    # PostgreSQL snapshots (ADR 0037, docs/design/postgresql.md): the template is a
-    # database built from db/schema.rb (+ seeds, + fixtures); a session restores it with
-    # DROP DATABASE ... WITH (FORCE) and CREATE DATABASE ... TEMPLATE. The file at
-    # template_path is a small recipe, so reproductions can rebuild the template.
-    class PostgresSnapshot
+    # Snapshots on a database server (ADR 0037, 0041; docs/design/postgresql.md, mysql.md):
+    # the template is a database built from db/schema.rb (+ seeds, + fixtures); a session
+    # makes the twin's own database match it, in the server's own way (PostgresAdmin#copy,
+    # MysqlAdmin#copy). The file at template_path is a small recipe, so reproductions can
+    # rebuild the template.
+    class ServerSnapshot
       RECIPE_VERSION = 1
+      # Adapter family => extension of the recipe file shipped with a reproduction.
+      RECIPE_EXTENSIONS = {"postgresql" => "pg.json", "mysql" => "mysql.json"}.freeze
 
-      # @param params [Hash] Database.postgres
+      # @param params [Hash] Database.server
       # @param loader [#call] (seeds:, fixtures:) loads schema, seeds and fixtures into the current connection
       def initialize(params:, loader:)
-        @params = params
+        @adapter = params.fetch("adapter")
         @own = params.fetch("database")
         @work_dir = params.fetch("work_dir")
         @loader = loader
-        @admin = PostgresAdmin.new(params)
+        @admin = Database.admin(params)
         @built = []
       end
 
@@ -31,11 +33,11 @@ module Doubletrack
         name = Database.template_name(@work_dir, template_path)
         tables = build_template(name, seeds: seeds, fixtures: fixtures)
         FileUtils.mkdir_p(File.dirname(template_path))
-        File.write(template_path, JSON.generate({"doubletrack_snapshot" => RECIPE_VERSION, "adapter" => "postgresql",
+        File.write(template_path, JSON.generate({"doubletrack_snapshot" => RECIPE_VERSION, "adapter" => @adapter,
                                                  "seed" => seed, "seeds" => seeds, "fixtures" => fixtures}) + "\n")
         {
           "template_path" => template_path,
-          "adapter" => "postgresql",
+          "adapter" => @adapter,
           "template" => name,
           "bytes" => @admin.size(name),
           "sha256" => Digest::SHA256.hexdigest(JSON.generate(tables)),
@@ -49,6 +51,10 @@ module Doubletrack
         name = Database.template_name(@work_dir, template_path)
         unless @built.include?(name) || @admin.exists?(name)
           recipe = self.class.recipe(template_path)
+          unless recipe && recipe["adapter"] == @adapter
+            raise ArgumentError, "snapshot #{template_path} wasn't made on #{@adapter}: run it with the database the run used"
+          end
+
           Kernel.srand(Integer(recipe.fetch("seed", 0)))
           build_template(name, seeds: recipe["seeds"] == true, fixtures: recipe["fixtures"] == true)
         end
@@ -68,7 +74,7 @@ module Doubletrack
         return nil unless File.exist?(path) && File.size(path) < 4096
 
         data = JSON.parse(File.read(path))
-        (data.is_a?(Hash) && data["adapter"] == "postgresql") ? data : nil
+        (data.is_a?(Hash) && RECIPE_EXTENSIONS.key?(data["adapter"])) ? data : nil
       rescue JSON::ParserError, ArgumentError
         nil
       end
@@ -80,7 +86,7 @@ module Doubletrack
         @built << name unless @built.include?(name)
         original = ActiveRecord::Base.connection_db_config.configuration_hash
         ActiveRecord::Base.connection_pool.disconnect!
-        ActiveRecord::Base.establish_connection(original.merge(database: name, url: Database.url(@params, name)))
+        ActiveRecord::Base.establish_connection(original.merge(@admin.connection_to(name)))
         begin
           @loader.call(seeds: seeds, fixtures: fixtures)
           ActiveRecord::Base.connection_pool.with_connection do |c|

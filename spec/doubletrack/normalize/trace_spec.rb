@@ -134,6 +134,14 @@ RSpec.describe Doubletrack::Normalize::Trace do
         "sql_literals" => [], "binds" => {"a" => 1})
     end
 
+    it "names inlined MySQL values by column, so ignored columns apply to them too" do
+      trace["sql_writes"] = [{"statement" => "UPDATE", "table" => "orders", "name" => "Order Update", "dialect" => "mysql", "binds" => {},
+                              "sql" => "UPDATE `orders` SET `orders`.`status` = 'it\\'s', `orders`.`updated_at` = '2026-01-15' WHERE `orders`.`id` = 1"}]
+      write = normalize(trace, ignored_columns: ["updated_at"])["sql_writes"].first
+      expect(write).to eq("statement" => "UPDATE", "table" => "orders", "binds" => {"status" => "it's", "id" => 1}, "sql_literals" => [],
+        "sql" => "UPDATE orders SET orders.status = ?, orders.updated_at = ? WHERE orders.id = ?")
+    end
+
     it "normalizes mail HTML bodies and trailing whitespace in text bodies, in jobs too" do
       mail = {"mailer" => "M", "subject" => "s", "text_body" => "Hi  \nthere \n", "html_body" => "<p>Hi   <b>x</b></p>\n"}
       trace["mail"] = [mail]

@@ -82,6 +82,5 @@ server older than 13, since the twin refuses it at boot.
   `CREATE … TEMPLATE` took 300–700 ms per twin, about 2 s per session with three twins
   (walkthrough m10). This replaces the 50–300 ms guessed before measuring.
 * Database-side time (`now()`, `CURRENT_TIMESTAMP` defaults) isn't frozen, as with SQLite.
-* MySQL isn't supported.
 * A PostgreSQL repro rebuilds its template from the current schema, so it can drift if
   `db/schema.rb`, seeds or fixtures change after the run.

@@ -945,3 +945,26 @@ all slots restore from them. Finding ids can't depend on N. The default is 1.
 **Consequences.**
 * \+ Replay time drops roughly with N on machines with the cores and memory.
 * − 3 × N app processes in memory; boot happens N times (in parallel).
+
+## ADR 0041: MySQL snapshots are compared and repaired table by table
+
+**Status:** proposed (2026-12-22)
+
+**Context.** Many large, old Rails apps use MySQL. It has no `CREATE DATABASE … TEMPLATE`,
+and copying every table before every session costs seconds on an app with hundreds of tables.
+Snapshot isolation must stay exact (ADR 0004), including `AUTO_INCREMENT` counters, and
+survive connections held by the app's own threads (R18). Rails also sends MySQL writes with
+their values inlined, in MySQL's string syntax.
+
+**Decision.** As on PostgreSQL, each twin has a private database and control A builds a
+template database. Before a session, a twin compares its database with the template: table
+definitions (with their counters), `CHECKSUM TABLE`, views and triggers. It drops and copies
+only the tables that differ. The twin gets the app's whole test configuration, not a URL.
+The recorder marks MySQL statements, and normalization reads them as MySQL does and names
+their inlined values by column.
+
+**Consequences.**
+* \+ A restore costs time by what a session changed, not by the size of the schema.
+* \+ Findings, their ids and `ignored_columns` work as on the other databases.
+* − A change is missed if a 32-bit checksum collides.
+* − MySQL 8.0+ only; stored routines, events and MariaDB are refused.

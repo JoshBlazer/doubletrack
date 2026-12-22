@@ -12,7 +12,7 @@
 
 ActiveRecord::Schema[8.0].define(version: 2026_11_02_235358) do
   create_table "orders", force: :cascade do |t|
-    t.integer "user_id", null: false
+    t.bigint "user_id", null: false
     t.integer "total_cents"
     t.string "currency"
     t.string "status"

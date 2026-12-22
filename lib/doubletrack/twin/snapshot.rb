@@ -26,7 +26,7 @@ module Doubletrack
       # @return [Hash] {"template_path", "bytes", "sha256", "tables"}
       def build(template_path, seeds: false, fixtures: false, seed: 0)
         check_supported!
-        return postgres.build(template_path, seeds: seeds, fixtures: fixtures, seed: seed) if postgres?
+        return server.build(template_path, seeds: seeds, fixtures: fixtures, seed: seed) if server?
 
         disconnect
         remove_database
@@ -52,16 +52,16 @@ module Doubletrack
       # file, which deleting and copying it would leave inconsistent. The next Active
       # Record query reconnects.
       def restore(template_path)
-        return postgres.restore(template_path) if postgres?
+        return server.restore(template_path) if server?
 
         disconnect
         SqliteRestore.call(template_path, @database_path)
       end
 
-      # Drops what this twin created on the database server (PostgreSQL); SQLite files go
+      # Drops what this twin created on the database server (PostgreSQL, MySQL); SQLite files go
       # with the run's work directory.
       def cleanup
-        postgres.cleanup if postgres?
+        server.cleanup if server?
       end
 
       # db/schema.rb, then optionally db/seeds.rb and the test fixtures, into the current
@@ -100,16 +100,16 @@ module Doubletrack
         raise ArgumentError, "multiple databases are not supported yet (RISKS R7)" if configs.size > 1
 
         adapter = ActiveRecord::Base.connection_db_config.adapter.to_s
-        return if adapter.start_with?("sqlite") || (postgres? && adapter.start_with?("postg"))
+        return if adapter.start_with?("sqlite") || (server? && Database.family(adapter) == Database.server["adapter"])
 
-        raise ArgumentError, "only SQLite and PostgreSQL are supported (adapter: #{adapter})"
+        raise ArgumentError, "only SQLite, PostgreSQL and MySQL are supported (adapter: #{adapter})"
       end
 
-      def postgres? = !Database.postgres.nil?
+      def server? = !Database.server.nil?
 
-      def postgres
-        require_relative "postgres_snapshot"
-        @postgres ||= PostgresSnapshot.new(params: Database.postgres, loader: method(:load_contents))
+      def server
+        require_relative "server_snapshot"
+        @server ||= ServerSnapshot.new(params: Database.server, loader: method(:load_contents))
       end
 
       def disconnect

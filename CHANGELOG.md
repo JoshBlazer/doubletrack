@@ -10,6 +10,7 @@ The first release: capture, three-way replay, diff and noise mask, the static re
 verified reproductions, the baseline, changes with likely causes, `init` and `doctor`.
 
 ### Added
+- MySQL 8.0+ apps, through `mysql2` or `trilogy` (ADR 0041): each twin gets a private database on the app's test server, with all of the app's connection settings; before each session the tables that differ from the snapshot are copied again. Values that Rails inlines in MySQL statements are compared by column name, so `ignored_columns` applies to them. `doctor` accepts MySQL with the adapter's gem.
 - Raw bodies, uploads and hosts (M12, ADR 0039): capture keeps tests that post a raw string body (`body` / `body_base64`), upload files (`$upload` params, 5 MB each, including StringIO-backed uploads) or use another host (`host!`, full URLs → `host` / `https`); twins replay them. On once-campfire, skipped tests went from 26 to 0.
 - Parallel slots (M12, ADR 0040): `--parallel N` boots N sets of A, A′ and B that take sessions from one queue; finding ids don't depend on N.
 - A Ruby per side (M11, ADR 0038): `ruby` / `next_ruby` settings and `--ruby` / `--next-ruby` flags; `auto` uses the app's `.ruby-version` when that Ruby is installed (rbenv, asdf, mise, chruby, rvm, CI tool cache). `capture` and `doctor` use them too.

@@ -164,22 +164,29 @@ module Doubletrack
 
     def database
       config_path = path("config", "database.yml")
-      return check("database", "fail", "no config/database.yml", "Doubletrack needs an Active Record app with SQLite") unless File.exist?(config_path)
+      return check("database", "fail", "no config/database.yml", "Doubletrack needs an Active Record app with SQLite, PostgreSQL or MySQL") unless File.exist?(config_path)
 
       adapter = test_adapter(config_path)
       postgres = adapter.to_s.start_with?("postg")
-      if adapter && !adapter.include?("sqlite") && !postgres
-        return check("database", "fail", "the test database uses #{adapter}; Doubletrack supports SQLite and PostgreSQL",
-          "point the test database at SQLite or PostgreSQL")
+      mysql = %w[mysql2 trilogy].include?(adapter)
+      if adapter && !adapter.include?("sqlite") && !postgres && !mysql
+        return check("database", "fail", "the test database uses #{adapter}; Doubletrack supports SQLite, PostgreSQL and MySQL",
+          "point the test database at SQLite, PostgreSQL or MySQL")
       end
       if postgres && !gem_in_lockfiles?("pg")
         return check("database", "fail", "the test database uses PostgreSQL but the pg gem isn't in the bundle", "add gem \"pg\" to the Gemfile")
+      end
+      if mysql && !gem_in_lockfiles?(adapter)
+        return check("database", "fail", "the test database uses MySQL but the #{adapter} gem isn't in the bundle", "add gem \"#{adapter}\" to the Gemfile")
       end
       unless File.exist?(path("db", "schema.rb"))
         fix = File.exist?(path("db", "structure.sql")) ? "set config.active_record.schema_format = :ruby and dump db/schema.rb" : "bin/rails db:schema:dump"
         return check("database", "fail", "no db/schema.rb (snapshots are built from it)", fix)
       end
-      label = postgres ? "PostgreSQL (13 or newer; each twin gets its own database, ADR 0037)" : "SQLite (#{adapter || "sqlite3"})"
+      label = if postgres then "PostgreSQL (13 or newer; each twin gets its own database, ADR 0037)"
+      elsif mysql then "MySQL (8.0 or newer; each twin gets its own database, ADR 0041)"
+      else "SQLite (#{adapter || "sqlite3"})"
+      end
       check("database", "ok", "#{label}, db/schema.rb")
     end
 

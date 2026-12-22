@@ -22,6 +22,29 @@ RSpec.describe Doubletrack::Twin::Database do
     end
   end
 
+  describe ".connection_for with MySQL" do
+    it "keeps every setting, since a URL can't carry them all" do
+      config = {"adapter" => "mysql2", "socket" => "/tmp/mysql.sock", "username" => "root", "database" => "t",
+                "variables" => {"sql_mode" => "TRADITIONAL"}, "strict" => false}
+      expect(described_class.connection_for(config, nil)).to eq(config)
+    end
+
+    it "reads a URL's parts and parameters, over the file's settings, for both adapters" do
+      config = {"adapter" => "mysql2", "host" => "localhost", "database" => "t", "encoding" => "utf8mb4"}
+      expect(described_class.connection_for(config, "mysql2://u:p%40s@db:3307/app_test?ssl_mode=required"))
+        .to eq("adapter" => "mysql2", "host" => "db", "port" => 3307, "username" => "u", "password" => "p@s",
+          "database" => "app_test", "encoding" => "utf8mb4", "ssl_mode" => "required")
+      expect(described_class.connection_for({"url" => "trilogy://root@[::1]/t"}, nil))
+        .to eq("adapter" => "trilogy", "host" => "::1", "username" => "root", "database" => "t")
+      expect(described_class.connection_for({"adapter" => "sqlite3", "database" => "x"}, "mysql://db/t")).to include("adapter" => "mysql2", "database" => "t")
+    end
+
+    it "follows the DATABASE_URL to another adapter" do
+      expect(described_class.connection_for({"adapter" => "mysql2", "database" => "t"}, "postgresql://db/t")).to include("adapter" => "postgresql")
+      expect(described_class.connection_for({"adapter" => "mysql2", "database" => "t"}, "sqlite3:/tmp/x.sqlite3")).not_to include("adapter" => "mysql2")
+    end
+  end
+
   describe ".test_config" do
     it "picks the primary database of a multi-database test config and refuses several" do
       expect(described_class.test_config("test" => {"primary" => {"adapter" => "postgresql", "database" => "a"}})).to include("database" => "a")
